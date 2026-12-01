@@ -1,7 +1,10 @@
 package com.impulsus.infrastructure.web;
 
 import com.impulsus.application.port.in.TaskUseCase;
-import com.impulsus.infrastructure.web.dto.*;
+import com.impulsus.domain.model.TaskStatus;
+import com.impulsus.infrastructure.web.dto.CreateTaskRequest;
+import com.impulsus.infrastructure.web.dto.TaskResponse;
+import com.impulsus.infrastructure.web.dto.UpdateTaskRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +14,7 @@ import java.net.URI;
 import java.util.List;
 
 @RestController
-@RequestMapping("/tasks")
+@RequestMapping("/api/tasks")
 public class TaskController {
 
     private final TaskUseCase taskUseCase;
@@ -20,10 +23,10 @@ public class TaskController {
         this.taskUseCase = taskUseCase;
     }
 
-    // Versión base: sin autenticación, el dueño se filtra con ?ownerId=. Con JWT saldrá del token.
     @GetMapping
-    public List<TaskResponse> list(@RequestParam Long ownerId) {
-        return taskUseCase.listByOwner(ownerId).stream().map(TaskResponse::from).toList();
+    public List<TaskResponse> list(@RequestParam(required = false) String status) {
+        TaskStatus filter = StatusCatalog.fromKeyOrNull(status);
+        return taskUseCase.listByStatus(filter).stream().map(TaskResponse::from).toList();
     }
 
     @GetMapping("/{id}")
@@ -33,19 +36,18 @@ public class TaskController {
 
     @PostMapping
     public ResponseEntity<TaskResponse> create(@Valid @RequestBody CreateTaskRequest request) {
-        TaskResponse created = TaskResponse.from(
-                taskUseCase.create(request.title(), request.description(), request.ownerId()));
-        return ResponseEntity.created(URI.create("/tasks/" + created.id())).body(created);
+        TaskResponse created = TaskResponse.from(taskUseCase.create(
+                request.title(), request.description(), request.userId(),
+                DueDateFormatter.format(request.dueDate()), StatusCatalog.fromKeyOrDefault(request.status()),
+                request.category(), request.tags()));
+        return ResponseEntity.created(URI.create("/api/tasks/" + created.id())).body(created);
     }
 
     @PutMapping("/{id}")
     public TaskResponse update(@PathVariable Long id, @Valid @RequestBody UpdateTaskRequest request) {
-        return TaskResponse.from(taskUseCase.update(id, request.title(), request.description()));
-    }
-
-    @PatchMapping("/{id}/status")
-    public TaskResponse changeStatus(@PathVariable Long id, @Valid @RequestBody UpdateStatusRequest request) {
-        return TaskResponse.from(taskUseCase.changeStatus(id, request.status()));
+        return TaskResponse.from(taskUseCase.update(id, request.title(), request.description(),
+                StatusCatalog.fromKeyOrNull(request.status()), request.category(), request.tags(),
+                DueDateFormatter.format(request.dueDate())));
     }
 
     @DeleteMapping("/{id}")
