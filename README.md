@@ -1,57 +1,145 @@
-# TaskHub — snapshot `00-base`
+# Impulsus — Backend
 
-Punto de partida del proyecto guía: monolito Spring Boot con arquitectura hexagonal, JPA y MySQL.
-Todavía **sin seguridad**: Spring Security, JWT y OAuth2 se agregan en la clase 1 (`01-security-oauth`).
+Planificador de tareas con backend Spring Boot 3.5 (Java 21, arquitectura hexagonal, JPA y MySQL)
+y frontend estático que se comunica con la API a través de CORS.
 
 ## Requisitos
 
 - Java 21+
-- MySQL en `localhost:3306` (en el bootcamp se usa el contenedor Podman `bc-generation-col`)
+- Maven 3.x
+- Podman (o Docker) con MySQL
+- Python 3 (para servir el frontend)
 
-## Arrancar
+## Variables de entorno (`.env`)
 
-```bash
-cp .env.example .env      # ajusta las credenciales de MySQL
-./mvnw spring-boot:run    # API en http://localhost:8080
-./mvnw test               # tests con H2, no necesitan MySQL
+Copia `.env.example` a `.env` y ajusta las credenciales de MySQL:
+
+```
+DB_NAME=impulsus
+DB_USER=root
+DB_PASSWORD=gencol123
+DB_ROOT_PASSWORD=gencol123
+DB_PORT=3306
+DB_URL=jdbc:mysql://localhost:3306/impulsus?createDatabaseIfNotExist=true
 ```
 
-Spring ejecuta `schema.sql` y `data.sql` al arrancar (`spring.sql.init`): crea las tablas y el usuario
-semilla `Argie Rincon` (ADMIN). El `password` es un valor de relleno: el registro, el login y el cifrado
-llegan en la clase 1.
+## 1. Levantar MySQL (Podman)
 
-## Endpoints (versión base)
+Si ya existe el contenedor del bootcamp:
+
+```bash
+podman start bc-generation-col
+```
+
+O crear uno nuevo:
+
+```bash
+podman run -d --name impulsus-mysql \
+  -e MYSQL_ROOT_PASSWORD=gencol123 \
+  -e MYSQL_DATABASE=impulsus \
+  -e MYSQL_USER=root \
+  -e MYSQL_PASSWORD=gencol123 \
+  -p 3306:3306 \
+  mysql:8.0
+```
+
+El backend ejecuta `schema.sql` y `data.sql` al arrancar (`spring.sql.init`): crea las tablas y el
+usuario semilla `Argie Rincon` (ADMIN).
+
+## 2. Levantar el backend
+
+Desde `impulsus-backend/`:
+
+```bash
+mvn spring-boot:run   # API en http://localhost:8080
+```
+
+Requiere que exista `.env` en esa carpeta. El puerto se define con `server.port=8080`.
+
+### Pruebas
+
+```bash
+mvn test          # pruebas unitarias/de integración con H2 (no necesitan MySQL)
+```
+
+Hay una prueba de persistencia contra MySQL real (`MySqlPersistenceTest`) que usa Testcontainers;
+por defecto se salta si no hay Docker/Podman disponible. Para ejecutarla contra el socket de
+Podman:
+
+```bash
+DOCKER_HOST=unix://$HOME/.docker/run/docker.sock TESTCONTAINERS_RYUK_DISABLED=true \
+  mvn -Dtest=MySqlPersistenceTest test
+```
+
+(Ajusta `DOCKER_HOST` al socket de tu máquina Podman.)
+
+## 3. Levantar el frontend
+
+Desde `impulsus-frontend/src/`:
+
+```bash
+python3 -m http.server 5500 --bind 127.0.0.1
+```
+
+Abrir `http://127.0.0.1:5500/`.
+
+El backend permite CORS para los orígenes `http://127.0.0.1:5500` y `http://localhost:5500`.
+
+## 4. Endpoints (base `/api`)
 
 | Método | Ruta | Descripción |
 |---|---|---|
-| GET | `/tasks?ownerId=2` | Tareas de un usuario |
-| GET | `/tasks/{id}` | Detalle |
-| POST | `/tasks` | Crear (`title`, `description`, `ownerId`) |
-| PUT | `/tasks/{id}` | Actualizar título y descripción |
-| PATCH | `/tasks/{id}/status` | Cambiar estado (`PENDING`, `IN_PROGRESS`, `COMPLETED`) |
-| DELETE | `/tasks/{id}` | Eliminar |
+| GET | `/api/tasks?status=` | Todas las tareas, opcionalmente filtradas por estado |
+| GET | `/api/tasks/{id}` | Detalle de una tarea |
+| POST | `/api/tasks` | Crear tarea |
+| PUT | `/api/tasks/{id}` | Actualizar tarea completa (incluye reasignar/quitar responsable) |
+| DELETE | `/api/tasks/{id}` | Eliminar tarea |
+| POST | `/api/tasks/{id}/comments` | Agregar comentario |
+| PUT | `/api/tasks/{id}/comments/{commentId}` | Editar comentario |
+| DELETE | `/api/tasks/{id}/comments/{commentId}` | Eliminar comentario |
+| GET | `/api/users` | Usuarios/equipo (sidebar y selector de responsable) |
+| GET | `/api/categories` | 8 categorías fijas |
+| GET | `/api/statuses` | 6 estados de tarea |
+| GET | `/api/metrics` | Conteo de tareas por estado |
+
+Ejemplo:
 
 ```bash
-curl -X POST localhost:8080/tasks -H 'Content-Type: application/json' \
-  -d '{"title":"Preparar clase","ownerId":2}'
+curl -X POST localhost:8080/api/tasks -H 'Content-Type: application/json' \
+  -d '{"title":"Revisar planificación","description":"Revisar tareas del sprint","userId":1,
+       "dueDate":"15/12/2026","status":"in-progress","category":"proposito-carrera",
+       "tags":["urgente","backend"]}'
 ```
 
-`ownerId` viaja como parámetro solo porque aún no hay autenticación; con JWT saldrá del token.
-No existen aún `/auth/*` ni `/admin/*`.
+## Flujo de datos
+
+```
+Frontend (fetch, origen http://127.0.0.1:5500)
+   ↓ HTTP GET/POST/PUT/DELETE (CORS)
+Backend Controller (@RestController, /api/*)
+   ↓ Service (@Service, @Transactional)
+   ↓ Repository Port
+   ↓ Persistence Adapter (JPA + Spring Data)
+   ↓ SQL
+MySQL (InnoDB)
+   ↑ resultado vuelve por el mismo camino
+Respuesta JSON (camelCase) → Frontend
+```
 
 ## Arquitectura
 
-```text
-com.taskhub
-├── domain            model (User, Task, Role, TaskStatus) y exception
-├── application       port.in (TaskUseCase), port.out (repositorios), service (TaskService)
-├── infrastructure    web (controller, DTOs, errores), persistence (entidades JPA + adapters)
-└── TaskHubApplication
+```
+com.impulsus
+├── domain            modelo (Task, Comment, User, TaskStatus, Category) y excepciones
+├── application       puertos de entrada (casos de uso) y de salida (repositorios), servicios
+├── infrastructure    web (controladores, DTOs, manejo de errores) y persistencia (entidades JPA,
+│                     repositorios Spring Data y adaptadores)
+└── ImpulsusApplication
 ```
 
-El dominio no depende de Spring ni de JPA. Los adapters de `persistence` traducen entre
-entidades JPA y modelo de dominio. Los paquetes `security` y `configuration` se llenan en clases posteriores.
+El dominio no depende de Spring ni de JPA. Los adaptadores de persistencia traducen entre
+entidades JPA y el modelo de dominio.
 
-## Pendiente a propósito (clases siguientes)
+## Pendiente a propósito
 
-Registro/login, JWT, roles, propiedad de tareas por usuario, endpoints admin, OAuth2 demo, patrones.
+Autenticación, JWT, roles y OAuth2 (se agregan en fases posteriores).
