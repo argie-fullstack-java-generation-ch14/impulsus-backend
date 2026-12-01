@@ -7,6 +7,7 @@ import com.impulsus.domain.exception.TaskNotFoundException;
 import com.impulsus.domain.exception.UserNotFoundException;
 import com.impulsus.domain.model.Task;
 import com.impulsus.domain.model.TaskStatus;
+import com.impulsus.domain.model.User;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -25,9 +26,13 @@ public class TaskService implements TaskUseCase {
     }
 
     @Override
-    public Task create(String title, String description, Long ownerId) {
-        userRepository.findById(ownerId).orElseThrow(() -> new UserNotFoundException(ownerId));
-        return taskRepository.save(Task.create(title, description, ownerId));
+    public Task create(String title, String description, Long userId, String dueDate,
+                       TaskStatus status, String category, List<String> tags) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new UserNotFoundException(userId));
+        Task task = Task.create(title, description, userId, dueDate, status, category, tags);
+        task.assignTo(user.getName(), user.getSrc());
+        return taskRepository.save(task);
     }
 
     @Override
@@ -38,14 +43,24 @@ public class TaskService implements TaskUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Task> listByOwner(Long ownerId) {
-        return taskRepository.findByOwnerId(ownerId);
+    public List<Task> listAll() {
+        return taskRepository.findAll();
     }
 
     @Override
-    public Task update(Long id, String title, String description) {
+    @Transactional(readOnly = true)
+    public List<Task> listByStatus(TaskStatus status) {
+        if (status == null) {
+            return taskRepository.findAll();
+        }
+        return taskRepository.findByStatus(status);
+    }
+
+    @Override
+    public Task update(Long id, String title, String description, TaskStatus status,
+                       String category, List<String> tags, String dueDate) {
         Task task = getById(id);
-        task.update(title, description);
+        task.update(title, description, status, category, tags, dueDate);
         return taskRepository.save(task);
     }
 
