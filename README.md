@@ -7,8 +7,8 @@ y frontend estático que se comunica con la API a través de CORS.
 
 - Java 21+
 - Maven 3.x
-- Podman (o Docker) con MySQL
-- Python 3 (para servir el frontend)
+- Docker o Podman con MySQL 8.0
+- Python 3 (para servir el frontend estático)
 
 ## Variables de entorno (`.env`)
 
@@ -23,15 +23,21 @@ DB_PORT=3306
 DB_URL=jdbc:mysql://localhost:3306/impulsus?createDatabaseIfNotExist=true
 ```
 
-## 1. Levantar MySQL (Podman)
+## 1. Levantar MySQL
 
-Si ya existe el contenedor del bootcamp:
+### Opción A: Docker
 
 ```bash
-podman start bc-generation-col
+docker run -d --name impulsus-mysql \
+  -e MYSQL_ROOT_PASSWORD=gencol123 \
+  -e MYSQL_DATABASE=impulsus \
+  -e MYSQL_USER=root \
+  -e MYSQL_PASSWORD=gencol123 \
+  -p 3306:3306 \
+  mysql:8.0
 ```
 
-O crear uno nuevo:
+### Opción B: Podman
 
 ```bash
 podman run -d --name impulsus-mysql \
@@ -41,6 +47,12 @@ podman run -d --name impulsus-mysql \
   -e MYSQL_PASSWORD=gencol123 \
   -p 3306:3306 \
   mysql:8.0
+```
+
+Si ya existe el contenedor del bootcamp (`bc-generation-col`), basta con:
+
+```bash
+podman start bc-generation-col
 ```
 
 El backend ejecuta `schema.sql` y `data.sql` al arrancar (`spring.sql.init`): crea las tablas y el
@@ -63,15 +75,20 @@ mvn test          # pruebas unitarias/de integración con H2 (no necesitan MySQL
 ```
 
 Hay una prueba de persistencia contra MySQL real (`MySqlPersistenceTest`) que usa Testcontainers;
-por defecto se salta si no hay Docker/Podman disponible. Para ejecutarla contra el socket de
-Podman:
+por defecto se salta si no hay Docker/Podman disponible.
+
+Con Docker:
+
+```bash
+mvn -Dtest=MySqlPersistenceTest test
+```
+
+Con Podman (ajusta `DOCKER_HOST` al socket de tu máquina Podman):
 
 ```bash
 DOCKER_HOST=unix://$HOME/.docker/run/docker.sock TESTCONTAINERS_RYUK_DISABLED=true \
   mvn -Dtest=MySqlPersistenceTest test
 ```
-
-(Ajusta `DOCKER_HOST` al socket de tu máquina Podman.)
 
 ## 3. Levantar el frontend
 
@@ -102,9 +119,7 @@ El backend permite CORS para los orígenes `http://127.0.0.1:5500` y `http://loc
 | GET | `/api/statuses` | 6 estados de tarea |
 | GET | `/api/metrics` | Conteo de tareas por estado |
 
-Ejemplos de request/response:
-
-**Crear tarea**
+Ejemplo:
 
 ```bash
 curl -X POST localhost:8080/api/tasks -H 'Content-Type: application/json' \
@@ -129,45 +144,6 @@ Respuesta (201):
   "createdAt": "2026-12-01T10:00:00",
   "updatedAt": "2026-12-01T10:00:00"
 }
-```
-
-**Listar tareas**
-
-```bash
-curl "localhost:8080/api/tasks?status=done"
-```
-
-**Obtener tarea por id**
-
-```bash
-curl "localhost:8080/api/tasks/1"
-```
-
-**Actualizar tarea**
-
-```bash
-curl -X PUT localhost:8080/api/tasks/1 -H 'Content-Type: application/json' \
-  -d '{"title":"Revisar planificación","description":"Revisar tareas del sprint","userId":1,
-       "dueDate":"20/12/2026","status":"done","category":"vitalidad-cuerpo","tags":["backend"]}'
-```
-
-**Agregar comentario**
-
-```bash
-curl -X POST localhost:8080/api/tasks/1/comments -H 'Content-Type: application/json' \
-  -d '{"text":"Avanzó la revisión"}'
-```
-
-**Métricas**
-
-```bash
-curl "localhost:8080/api/metrics"
-```
-
-Respuesta:
-
-```json
-{ "byStatus": { "pending": 0, "in-progress": 0, "in-review": 0, "blocked": 0, "paused": 0, "done": 1 } }
 ```
 
 ## Flujo de datos
@@ -203,17 +179,6 @@ entidades JPA y el modelo de dominio.
 
 Autenticación, JWT, roles y OAuth2 (se agregan en fases posteriores).
 
-## Resumen de cambios respecto a la base original (`impulsus-backend`)
+## Instrucciones específicas de Podman
 
-La base original era un snapshot `00-base` con paquete `com.taskhub`, aplicación `TaskHubApplication`, modelo `taskhub` y solo CRUD básico de tareas (`ownerId`, estados `PENDING/IN_PROGRESS/COMPLETED` vía PATCH) sin comentarios ni métricas.
-
-Cambios realizados:
-
-- **Paquete y aplicación**: `com.taskhub` → `com.impulsus`; `TaskHubApplication` → `ImpulsusApplication`; `spring.application.name=impulsus`.
-- **Dominio**: modelo `Task`, `Comment`, `User`, `TaskStatus` (6 estados: `pending`, `in-progress`, `in-review`, `blocked`, `paused`, `done`) y `Category` con puertos de entrada/salida (arquitectura hexagonal).
-- **Persistencia**: entidades JPA `TaskEntity`, `UserEntity`, `CommentEntity`; repositorios Spring Data; adaptadores `TaskPersistenceAdapter`, `UserPersistenceAdapter`, `CommentPersistenceAdapter`; esquema SQL con `user_id` (FK a `users`), `due_date`, `category`, `tags` (JSON) y tabla `task_comments`; `src` en `users`.
-- **Aplicación**: `TaskService`, `CommentService`, `UserService` con `@Service`/`@Transactional` y casos de uso (`TaskUseCase`, `CommentUseCase`, `UserUseCase`).
-- **Web**: controladores `/api/tasks`, `/api/tasks/{id}/comments`, `/api/users`, `/api/categories`, `/api/statuses`, `/api/metrics`; DTOs con nombres camelCase; `GlobalExceptionHandler`; `DueDateFormatter` (`dd/MM/yyyy`); `StatusCatalog` y `CategoryCatalog`; `WebConfig` (CORS para `http://127.0.0.1:5500` y `http://localhost:5500`).
-- **Validaciones**: `title` (9-150), `description` (16-1000), `userId` requerido, `CommentRequest.text` (no vacío, máx. 2000).
-- **Tests**: `TaskApiTest`, `CommentApiTest`, `UserApiTest`, `CategoryApiTest`, `StatusApiTest`, `MetricsApiTest`, `MySqlPersistenceTest` (Testcontainers, salta sin Docker/Podman) y clase de soporte `ApiTestSupport`.
-- **Commits**: históricos en bloques lógicos por capa (dominio, aplicación, persistencia, web, tests).
+Si usas Podman, consulta `run-back-podman.md`.
