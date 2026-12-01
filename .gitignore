@@ -1,5 +1,22 @@
+# Entorno y secretos
 .env
+.env.*
+!.env.example
+
+# Build Maven
 target/
+*.class
+*.log
+hs_err_pid*
+replay_pid*
+
+# IDE
 .idea/
 *.iml
+.vscode/
+*.ipr
+*.iws
+
+# Sistema operativo
 .DS_Store
+Thumbs.db
