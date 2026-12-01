@@ -9,8 +9,8 @@ import java.time.LocalDate;
 import java.util.List;
 
 public record CreateTaskRequest(
-        @NotBlank @Size(max = 150) String title,
-        @NotBlank @Size(max = 1000) String description,
+        @NotBlank @Size(min = 9, max = 150) String title,
+        @NotBlank @Size(min = 16, max = 1000) String description,
         @NotNull Long userId,
         @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "dd/MM/yyyy") LocalDate dueDate,
         String status,
