@@ -22,7 +22,7 @@ public class TaskEntity {
     @Column(nullable = false)
     private TaskStatus status;
 
-    @Column(name = "owner_id", nullable = false)
+    @Column(name = "user_id", nullable = false)
     private Long ownerId;
 
     @Column(name = "created_at", nullable = false)
