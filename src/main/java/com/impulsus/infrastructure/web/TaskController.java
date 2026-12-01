@@ -46,8 +46,8 @@ public class TaskController {
     @PutMapping("/{id}")
     public TaskResponse update(@PathVariable Long id, @Valid @RequestBody UpdateTaskRequest request) {
         return TaskResponse.from(taskUseCase.update(id, request.title(), request.description(),
-                StatusCatalog.fromKeyOrNull(request.status()), request.category(), request.tags(),
-                DueDateFormatter.format(request.dueDate())));
+                request.userId(), StatusCatalog.fromKeyOrNull(request.status()), request.category(),
+                request.tags(), DueDateFormatter.format(request.dueDate())));
     }
 
     @DeleteMapping("/{id}")

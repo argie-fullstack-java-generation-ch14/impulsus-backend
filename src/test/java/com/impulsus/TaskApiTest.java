@@ -69,6 +69,7 @@ class TaskApiTest extends ApiTestSupport {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("title", "Tarea actualizada");
         body.put("description", "Descripción actualizada del sprint");
+        body.put("userId", adminId);
         body.put("status", "in-review");
         body.put("category", "vitalidad-cuerpo");
         body.put("tags", List.of("backend"));
@@ -80,7 +81,30 @@ class TaskApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.status").value("in-review"))
                 .andExpect(jsonPath("$.category").value("vitalidad-cuerpo"))
                 .andExpect(jsonPath("$.dueDate").value("20/12/2026"))
-                .andExpect(jsonPath("$.tags[0]").value("backend"));
+                .andExpect(jsonPath("$.tags[0]").value("backend"))
+                .andExpect(jsonPath("$.assignee.id").value(adminId));
+    }
+
+    @Test
+    void reassignAndUnassignTask() throws Exception {
+        JsonNode task = createDefaultTask("pending");
+        long id = task.get("id").asLong();
+
+        Map<String, Object> reassign = taskPayload("Tarea de prueba", "Descripción suficientemente larga",
+                secondUserId, "15/12/2026", "pending", "proposito-carrera", List.of("urgente"));
+
+        mvc.perform(put("/api/tasks/{id}", id).contentType(MediaType.APPLICATION_JSON).content(json(reassign)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignee.id").value(secondUserId))
+                .andExpect(jsonPath("$.assignee.name").value("Luis User"))
+                .andExpect(jsonPath("$.assignee.src").value("luis.svg"));
+
+        Map<String, Object> unassign = taskPayload("Tarea de prueba", "Descripción suficientemente larga",
+                null, "15/12/2026", "pending", "proposito-carrera", List.of("urgente"));
+
+        mvc.perform(put("/api/tasks/{id}", id).contentType(MediaType.APPLICATION_JSON).content(json(unassign)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignee").value(org.hamcrest.Matchers.nullValue()));
     }
 
     @Test

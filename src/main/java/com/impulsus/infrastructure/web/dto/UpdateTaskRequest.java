@@ -10,6 +10,7 @@ import java.util.List;
 public record UpdateTaskRequest(
         @NotBlank @Size(min = 9, max = 150) String title,
         @NotBlank @Size(min = 16, max = 1000) String description,
+        Long userId,
         String status,
         String category,
         List<String> tags,

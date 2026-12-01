@@ -11,7 +11,7 @@ public class Task {
     private Long id;
     private String title;
     private String description;
-    private final Long userId;
+    private Long userId;
     private String assigneeName;
     private String assigneeSrc;
     private String dueDate;
@@ -54,6 +54,13 @@ public class Task {
     }
 
     public void assignTo(String assigneeName, String assigneeSrc) {
+        this.assigneeName = assigneeName;
+        this.assigneeSrc = assigneeSrc;
+        this.updatedAt = LocalDateTime.now();
+    }
+
+    public void reassignTo(Long userId, String assigneeName, String assigneeSrc) {
+        this.userId = userId;
         this.assigneeName = assigneeName;
         this.assigneeSrc = assigneeSrc;
         this.updatedAt = LocalDateTime.now();

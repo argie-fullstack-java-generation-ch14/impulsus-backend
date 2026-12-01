@@ -57,9 +57,16 @@ public class TaskService implements TaskUseCase {
     }
 
     @Override
-    public Task update(Long id, String title, String description, TaskStatus status,
+    public Task update(Long id, String title, String description, Long userId, TaskStatus status,
                        String category, List<String> tags, String dueDate) {
         Task task = getById(id);
+        if (userId == null) {
+            task.reassignTo(null, null, null);
+        } else if (!userId.equals(task.getUserId())) {
+            User user = userRepository.findById(userId)
+                    .orElseThrow(() -> new UserNotFoundException(userId));
+            task.reassignTo(user.getId(), user.getName(), user.getSrc());
+        }
         task.update(title, description, status, category, tags, dueDate);
         return taskRepository.save(task);
     }

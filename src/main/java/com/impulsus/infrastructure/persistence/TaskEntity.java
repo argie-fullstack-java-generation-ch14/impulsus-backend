@@ -27,7 +27,7 @@ public class TaskEntity {
     @Column(nullable = false, length = 20)
     private TaskStatus status;
 
-    @Column(name = "user_id", nullable = false)
+    @Column(name = "user_id")
     private Long userId;
 
     @Column(name = "due_date")

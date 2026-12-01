@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     title       VARCHAR(150)  NOT NULL,
     description VARCHAR(1000),
     status      VARCHAR(20)   NOT NULL DEFAULT 'PENDING',
-    user_id     BIGINT        NOT NULL,
+    user_id     BIGINT        NULL,
     due_date    DATE          NULL,
     category    VARCHAR(100)  NULL,
     tags        JSON          NULL,
@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS tasks (
     CONSTRAINT fk_tasks_user FOREIGN KEY (user_id) REFERENCES users(id),
     INDEX idx_tasks_user_id (user_id)
 );
+
+-- Permite reasignar o quitar el responsable de una tarea existente
+ALTER TABLE tasks MODIFY COLUMN user_id BIGINT NULL;
 
 -- Tabla task_comments
 CREATE TABLE IF NOT EXISTS task_comments (

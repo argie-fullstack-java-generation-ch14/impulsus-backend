@@ -16,7 +16,7 @@ public interface TaskUseCase {
 
     List<Task> listByStatus(TaskStatus status);
 
-    Task update(Long id, String title, String description, TaskStatus status,
+    Task update(Long id, String title, String description, Long userId, TaskStatus status,
                 String category, List<String> tags, String dueDate);
 
     Task changeStatus(Long id, TaskStatus status);
