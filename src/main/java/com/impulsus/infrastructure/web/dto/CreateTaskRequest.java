@@ -1,12 +1,19 @@
 package com.impulsus.infrastructure.web.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
-// ownerId viaja en el body solo en la versión base: con JWT (clase 1) saldrá del token.
+import java.time.LocalDate;
+import java.util.List;
+
 public record CreateTaskRequest(
         @NotBlank @Size(max = 150) String title,
-        @Size(max = 1000) String description,
-        @NotNull Long ownerId) {
+        @NotBlank @Size(max = 1000) String description,
+        @NotNull Long userId,
+        @JsonFormat(shape = JsonFormat.Shape.STRING, pattern = "dd/MM/yyyy") LocalDate dueDate,
+        String status,
+        String category,
+        List<String> tags) {
 }
