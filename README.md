@@ -102,13 +102,72 @@ El backend permite CORS para los orígenes `http://127.0.0.1:5500` y `http://loc
 | GET | `/api/statuses` | 6 estados de tarea |
 | GET | `/api/metrics` | Conteo de tareas por estado |
 
-Ejemplo:
+Ejemplos de request/response:
+
+**Crear tarea**
 
 ```bash
 curl -X POST localhost:8080/api/tasks -H 'Content-Type: application/json' \
   -d '{"title":"Revisar planificación","description":"Revisar tareas del sprint","userId":1,
        "dueDate":"15/12/2026","status":"in-progress","category":"proposito-carrera",
        "tags":["urgente","backend"]}'
+```
+
+Respuesta (201):
+
+```json
+{
+  "id": 1,
+  "title": "Revisar planificación",
+  "description": "Revisar tareas del sprint",
+  "assignee": {"id": 1, "name": "Argie Rincon", "src": "https://.../avatar.svg"},
+  "dueDate": "15/12/2026",
+  "status": "in-progress",
+  "category": "proposito-carrera",
+  "tags": ["urgente", "backend"],
+  "comments": [],
+  "createdAt": "2026-12-01T10:00:00",
+  "updatedAt": "2026-12-01T10:00:00"
+}
+```
+
+**Listar tareas**
+
+```bash
+curl "localhost:8080/api/tasks?status=done"
+```
+
+**Obtener tarea por id**
+
+```bash
+curl "localhost:8080/api/tasks/1"
+```
+
+**Actualizar tarea**
+
+```bash
+curl -X PUT localhost:8080/api/tasks/1 -H 'Content-Type: application/json' \
+  -d '{"title":"Revisar planificación","description":"Revisar tareas del sprint","userId":1,
+       "dueDate":"20/12/2026","status":"done","category":"vitalidad-cuerpo","tags":["backend"]}'
+```
+
+**Agregar comentario**
+
+```bash
+curl -X POST localhost:8080/api/tasks/1/comments -H 'Content-Type: application/json' \
+  -d '{"text":"Avanzó la revisión"}'
+```
+
+**Métricas**
+
+```bash
+curl "localhost:8080/api/metrics"
+```
+
+Respuesta:
+
+```json
+{ "byStatus": { "pending": 0, "in-progress": 0, "in-review": 0, "blocked": 0, "paused": 0, "done": 1 } }
 ```
 
 ## Flujo de datos
@@ -143,3 +202,18 @@ entidades JPA y el modelo de dominio.
 ## Pendiente a propósito
 
 Autenticación, JWT, roles y OAuth2 (se agregan en fases posteriores).
+
+## Resumen de cambios respecto a la base original (`impulsus-backend`)
+
+La base original era un snapshot `00-base` con paquete `com.taskhub`, aplicación `TaskHubApplication`, modelo `taskhub` y solo CRUD básico de tareas (`ownerId`, estados `PENDING/IN_PROGRESS/COMPLETED` vía PATCH) sin comentarios ni métricas.
+
+Cambios realizados:
+
+- **Paquete y aplicación**: `com.taskhub` → `com.impulsus`; `TaskHubApplication` → `ImpulsusApplication`; `spring.application.name=impulsus`.
+- **Dominio**: modelo `Task`, `Comment`, `User`, `TaskStatus` (6 estados: `pending`, `in-progress`, `in-review`, `blocked`, `paused`, `done`) y `Category` con puertos de entrada/salida (arquitectura hexagonal).
+- **Persistencia**: entidades JPA `TaskEntity`, `UserEntity`, `CommentEntity`; repositorios Spring Data; adaptadores `TaskPersistenceAdapter`, `UserPersistenceAdapter`, `CommentPersistenceAdapter`; esquema SQL con `user_id` (FK a `users`), `due_date`, `category`, `tags` (JSON) y tabla `task_comments`; `src` en `users`.
+- **Aplicación**: `TaskService`, `CommentService`, `UserService` con `@Service`/`@Transactional` y casos de uso (`TaskUseCase`, `CommentUseCase`, `UserUseCase`).
+- **Web**: controladores `/api/tasks`, `/api/tasks/{id}/comments`, `/api/users`, `/api/categories`, `/api/statuses`, `/api/metrics`; DTOs con nombres camelCase; `GlobalExceptionHandler`; `DueDateFormatter` (`dd/MM/yyyy`); `StatusCatalog` y `CategoryCatalog`; `WebConfig` (CORS para `http://127.0.0.1:5500` y `http://localhost:5500`).
+- **Validaciones**: `title` (9-150), `description` (16-1000), `userId` requerido, `CommentRequest.text` (no vacío, máx. 2000).
+- **Tests**: `TaskApiTest`, `CommentApiTest`, `UserApiTest`, `CategoryApiTest`, `StatusApiTest`, `MetricsApiTest`, `MySqlPersistenceTest` (Testcontainers, salta sin Docker/Podman) y clase de soporte `ApiTestSupport`.
+- **Commits**: históricos en bloques lógicos por capa (dominio, aplicación, persistencia, web, tests).
